@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #ff6b6b, #f7c59f);
+    transition: background 0.6s ease;
+  }
+  body.break-mode {
+    background: linear-gradient(135deg, #4ecdc4, #a8e6cf);
+  }
+  .card {
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 24px;
+    padding: 48px 56px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+    width: 360px;
+  }
+  h1 {
+    font-size: 22px;
+    color: #444;
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+  }
+  .mode-label {
+    font-size: 14px;
+    color: #999;
+    margin-bottom: 24px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+  }
+  .time {
+    font-size: 80px;
+    font-weight: 700;
+    color: #333;
+    margin-bottom: 28px;
+    font-variant-numeric: tabular-nums;
+  }
+  .buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+  button {
+    border: none;
+    border-radius: 12px;
+    padding: 12px 22px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  button:active { transform: scale(0.96); }
+  .primary {
+    background: #ff6b6b;
+    color: #fff;
+  }
+  body.break-mode .primary {
+    background: #4ecdc4;
+  }
+  .secondary {
+    background: #eee;
+    color: #555;
+  }
+  .settings {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    font-size: 13px;
+    color: #888;
+  }
+  .settings label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .settings input {
+    width: 64px;
+    padding: 6px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 14px;
+  }
+  .cycles {
+    margin-top: 16px;
+    font-size: 13px;
+    color: #aaa;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🍅 番茄钟</h1>
+    <div class="mode-label" id="modeLabel">专注时间</div>
+    <div class="time" id="time">25:00</div>
+    <div class="buttons">
+      <button class="primary" id="startBtn">开始</button>
+      <button class="secondary" id="pauseBtn">暂停</button>
+      <button class="secondary" id="resetBtn">重置</button>
+    </div>
+    <div class="settings">
+      <label>专注 (分钟)
+        <input type="number" id="workInput" min="1" max="120" value="25">
+      </label>
+      <label>休息 (分钟)
+        <input type="number" id="breakInput" min="1" max="60" value="5">
+      </label>
+    </div>
+    <div class="cycles">已完成番茄数：<span id="cycleCount">0</span></div>
+  </div>
+
+<audio id="alarm" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=" preload="auto"></audio>
+
+<script>
+  const timeEl = document.getElementById('time');
+  const modeLabel = document.getElementById('modeLabel');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const workInput = document.getElementById('workInput');
+  const breakInput = document.getElementById('breakInput');
+  const cycleCountEl = document.getElementById('cycleCount');
+  const alarm = document.getElementById('alarm');
+
+  let isWorkMode = true;
+  let remaining = parseInt(workInput.value, 10) * 60;
+  let timer = null;
+  let cycleCount = 0;
+
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60).toString().padStart(2, '0');
+    const s = (sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function render() {
+    timeEl.textContent = formatTime(remaining);
+    modeLabel.textContent = isWorkMode ? '专注时间' : '休息时间';
+    document.body.classList.toggle('break-mode', !isWorkMode);
+    cycleCountEl.textContent = cycleCount;
+  }
+
+  function tick() {
+    if (remaining > 0) {
+      remaining--;
+      render();
+    } else {
+      alarm.play().catch(() => {});
+      if (isWorkMode) {
+        cycleCount++;
+      }
+      isWorkMode = !isWorkMode;
+      remaining = (isWorkMode ? parseInt(workInput.value, 10) : parseInt(breakInput.value, 10)) * 60;
+      render();
+      if (window.Notification && Notification.permission === 'granted') {
+        new Notification(isWorkMode ? '休息结束，开始专注！' : '专注结束，休息一下！');
+      }
+    }
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (timer) return;
+    if (window.Notification && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+    timer = setInterval(tick, 1000);
+  });
+
+  pauseBtn.addEventListener('click', () => {
+    clearInterval(timer);
+    timer = null;
+  });
+
+  resetBtn.addEventListener('click', () => {
+    clearInterval(timer);
+    timer = null;
+    isWorkMode = true;
+    remaining = parseInt(workInput.value, 10) * 60;
+    render();
+  });
+
+  [workInput, breakInput].forEach(input => {
+    input.addEventListener('change', () => {
+      if (!timer) {
+        remaining = (isWorkMode ? parseInt(workInput.value, 10) : parseInt(breakInput.value, 10)) * 60;
+        render();
+      }
+    });
+  });
+
+  render();
+</script>
+</body>
+</html>
